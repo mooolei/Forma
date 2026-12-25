@@ -13,6 +13,7 @@ internal static partial class Tests {
             bool land=j<4||j>6&&j%2==1;
             var i=new Item{Key="K"+j,Device=land?"A":"B",Exe=j==5?"Codex":"Test",Weight=j<7?new[]{8,2,2,1,1,8,2}[j]:1};
             i.Size=Profile.For(j==4?"Chrome":j==5?"ChatGPT":j==6?"Folio":"Code",j==4?"Muxboard":"");i.Size.Wide=j==2||j==4;
+            if(j==4)i.Purpose=WindowUse.For("mux");
             i.Rect=j<4?new Box(j%2*1280,j/2*696,1280,696):j<7?new Box(2560,j==4?0:j==5?626:1874,1440,j==5?1248:626):new Box(land?900:2700,500,880,420);
             l.Items.Add(i);
         }

@@ -7,28 +7,31 @@ namespace Forma {
 // Distribute usable height before giving extra area to higher-priority windows.
 internal static class AdaptiveTiling {
     struct Span {
-        public int Min,Comfort,Max,Size,Reserve;
+        public int Min,Comfort,Max,Size,Reserve,Limit;
         public double Weight;
-        public Span(int low,int preferred,int cap,double weight,int reserve=0){
-            Min=Size=low;Max=Math.Max(low,cap);Comfort=Box.Limit(preferred,low,Max);Reserve=Box.Limit(reserve,low,Comfort);Weight=weight;
+        public Span(int low,int preferred,int cap,double weight,int reserve,int limit){
+            Min=Size=low;Limit=Math.Max(low,limit);Max=Box.Limit(cap,low,Limit);Comfort=Box.Limit(preferred,low,Max);Reserve=Box.Limit(reserve,low,Comfort);Weight=weight;
         }
+        public int Need(int phase)=>(phase<0?Reserve:phase==0?Comfort:phase==1?Max:Limit)-Size;
     }
     static bool Allocate(Span[] tracks,int total,int gap,out int inset){
         int free=total-gap*(tracks.Length-1);
         foreach(var t in tracks)free-=t.Min;
         inset=0;if(free<0)return false;
-        for(int phase=-1;phase<2&&free>0;phase++){
+        // A profile's preferred maximum is a soft target. Only after all siblings are
+        // comfortable do we distribute the rest, bounded by real resizing constraints.
+        for(int phase=-1;phase<=2&&free>0;phase++){
             while(free>0){
                 double mass=0;
                 foreach(var t in tracks){
-                    int need=(phase<0?t.Reserve:phase==0?t.Comfort:t.Max)-t.Size;
+                    int need=t.Need(phase);
                     if(need>0)mass+=phase<=0?need:t.Weight;
                 }
                 if(mass<=0)break;
                 int budget=free;
                 for(int j=0;j<tracks.Length&&free>0;j++){
                     var t=tracks[j];
-                    int need=(phase<0?t.Reserve:phase==0?t.Comfort:t.Max)-t.Size;
+                    int need=t.Need(phase);
                     if(need<=0)continue;
                     int give=Math.Min(free,Math.Min(need,Math.Max(1,(int)Math.Floor(budget*(phase<=0?need:t.Weight)/mass))));
                     tracks[j].Size+=give;free-=give;
@@ -36,7 +39,8 @@ internal static class AdaptiveTiling {
                 if(free==budget)break;
             }
         }
-        inset=free/2;
+        // Non-stretchable tracks (e.g. one short dashboard) stay on the leading edge.
+        inset=0;
         return true;
     }
     internal static int ReadHeight(Item i,Display d){
@@ -68,7 +72,7 @@ internal static class AdaptiveTiling {
             else if(use.Id=="terminal"&&width)reserve=d.Px(990);
             else if(!width&&(use.Id=="edit"||use.Id=="assistant"))reserve=d.Px(570);
         }
-        return new Span(minimum,read,limit,Math.Max(1,i.Weight),reserve);
+        return new Span(minimum,read,limit,Math.Max(1,i.Weight),reserve,EdgeFill.Limit(i,d,width));
     }
     internal static double Benefit(Item i,Display d,Box r){
         double importance=1+.34*Math.Sqrt(i.Weight)+.10*i.Weight;
@@ -91,7 +95,7 @@ internal static class AdaptiveTiling {
         }
         return importance*(gain-.22*error*error-pressure);
     }
-    static double Travel(Item i,Box b,Display d){
+    internal static double Travel(Item i,Box b,Display d){
         double dx=(b.Cx-i.Rect.Cx)/(double)d.Work.W,dy=(b.Cy-i.Rect.Cy)/(double)d.Work.H;
         return Math.Min(1,dx*dx+dy*dy)*(i.Manual?2.7:1.6);
     }
@@ -103,8 +107,9 @@ internal static class AdaptiveTiling {
         internal List<Item> Items;
         internal Dictionary<Item,Box> Best;
         internal double best=double.NegativeInfinity;
+        bool bestFills;
         internal List<List<Item>> groups=new List<List<Item>>();
-        internal int attempts,visits;
+        internal int attempts,visits,budget;
         int Width=>Columns?Bounds.W:Bounds.H;
         int Height=>Columns?Bounds.H:Bounds.W;
         int Outer(Item i)=>Columns?i.Rect.Cx:i.Rect.Cy;
@@ -144,7 +149,7 @@ internal static class AdaptiveTiling {
             groups.Clear();
         }
         internal void Walk(int at){
-            if(attempts>=650||++visits>4800)return;
+            if(attempts>=budget||++visits>4800)return;
             if(at==Items.Count){attempts++;Score();return;}
             int count=groups.Count;
             for(int j=0;j<=count;j++){
@@ -160,17 +165,27 @@ internal static class AdaptiveTiling {
             var d=Screen;
             var bands=groups.OrderBy(g=>g.Average(i=>Outer(i))).ToList();
             var across=new Span[bands.Count];
+            var shared=new int[bands.Count];
+            long extent=Gap*(bands.Count-1);
             for(int j=0;j<bands.Count;j++){
-                int minimum=0,cap=0,comfortable=0,reserve=0;
-                double mass=0;
+                int minimum=0,cap=0,comfortable=0,reserve=0,limit=0;
+                double mass=0;int compatible=Width;
                 foreach(var win in bands[j]){
                     var t=Dimension(win,d,Columns);
                     minimum=Math.Max(minimum,t.Min);
                     comfortable=Math.Max(comfortable,t.Comfort);reserve=Math.Max(reserve,t.Reserve);
-                    cap=Math.Max(cap,t.Max);
+                    cap=Math.Max(cap,t.Max);limit=Math.Max(limit,t.Limit);
+                    compatible=Math.Min(compatible,t.Limit);
                     mass+=Math.Sqrt(t.Weight);
                 }
-                across[j]=new Span(minimum,comfortable,cap,mass*mass/Math.Sqrt(bands[j].Count),reserve);
+                across[j]=new Span(minimum,comfortable,cap,mass*mass/Math.Sqrt(bands[j].Count),reserve,limit);
+                shared[j]=Math.Max(minimum,compatible);extent+=shared[j];
+            }
+            // A fixed frame determines the common edge of its whole column/row if
+            // the neighboring tracks can absorb the rest. Do not leave thin slivers.
+            if(extent>=Width)for(int j=0;j<bands.Count;j++){
+                var band=across[j];
+                if(shared[j]<band.Limit)across[j]=new Span(band.Min,band.Comfort,band.Max,band.Weight,band.Reserve,shared[j]);
             }
             if(!Allocate(across,Width,Gap,out int next))return;
             double score=0;
@@ -182,8 +197,8 @@ internal static class AdaptiveTiling {
                 if(!Allocate(along,Height,Gap,out int cursor))return;
                 for(int k=0;k<members.Count;k++){
                     var win=members[k];var t=Dimension(win,d,Columns);
-                    int size=Math.Min(span,t.Max),length=along[k].Size;
-                    int edge=next+(span-size)/2;
+                    int size=Math.Min(span,t.Limit),length=along[k].Size;
+                    int edge=next;
                     var r=Columns?new Box(Bounds.X+edge,Bounds.Y+cursor,size,length):
                         new Box(Bounds.X+cursor,Bounds.Y+edge,length,size);
                     if(!Bounds.Contains(r))return;
@@ -193,20 +208,28 @@ internal static class AdaptiveTiling {
                 }
                 next+=span+Gap;
             }
+            // A capped track may leave a hole alongside a taller neighbor. Prefer
+            // orientations that put the constrained window in its own row or column.
+            double slots=Bounds.Area;
+            foreach(var b in boxes.Values)slots-=b.Area;
+            score-=18*Math.Max(0,slots/Bounds.Area);
             var main=Items.FirstOrDefault(i=>i.Weight==8);
             if(main!=null){
                 double biggest=boxes.Values.Max(r=>(double)r.Area);
                 score-=2*Math.Max(0,1-boxes[main].Area/biggest);
             }
-            if(score>best+1e-6){best=score;Best=boxes;}
+            bool fills=Gap==0&&slots==0;
+            if(Best==null||(fills!=bestFills?fills:score>best+1e-6)){
+                best=score;Best=boxes;bestFills=fills;
+            }
         }
     }
-    internal static Dictionary<Item,Box> Find(Layout layout,Display d,List<Item> windows,List<Box> available){
+    internal static Dictionary<Item,Box> Find(Layout layout,Display d,List<Item> windows,List<Box> available,int budget=650){
         if(windows.Count<1||windows.Count>120)return null;
         int gap=d.Px(layout.Gap);
         long total=windows.Sum(i=>i.Min(d).Area);
         // Keep the search bounded when many tiny windows or holes are present.
-        var f=new Search{Screen=d,Gap=gap,Items=windows.OrderByDescending(i=>i.Min(d).Area)
+        var f=new Search{Screen=d,Gap=gap,budget=budget,Items=windows.OrderByDescending(i=>i.Min(d).Area)
             .ThenByDescending(i=>i.Weight).ThenBy(i=>i.Key,StringComparer.Ordinal).ToList()};
         foreach(var b in available.OrderByDescending(x=>x.Area).Take(4)){
             if(total>b.Area||windows.Any(i=>i.Min(d).W>b.W||i.Min(d).H>b.H))continue;

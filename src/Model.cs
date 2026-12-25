@@ -11,8 +11,8 @@ using System.Reflection;
 [assembly: AssemblyTitle("Forma · 随形")]
 [assembly: AssemblyProduct("Forma · 随形")]
 [assembly: AssemblyDescription("Forma · 随形  |  Windows 多屏窗口管理")]
-[assembly: AssemblyFileVersion("3.1.0.0")]
-[assembly: AssemblyVersion("3.1.0.0")]
+[assembly: AssemblyFileVersion("3.2.0.0")]
+[assembly: AssemblyVersion("3.2.0.0")]
 
 namespace Forma {
 public struct Box : IEquatable<Box> {
@@ -130,7 +130,7 @@ public class Layout {
     public List<Blank> Blanks=new List<Blank>();
     public bool Dense;
     public string QuickStamp;
-    public int Gap=16,Margin=20;
+    public int Gap,Margin;
     public Item Find(string k)=>Items.FirstOrDefault(x=>x.Key==k);
     public Display Screen(string id)=>Screens.FirstOrDefault(x=>x.Id==id)??Screens.First();
     public Layout Copy()=>new Layout{Screens=Screens.Select(x=>x.Copy()).ToList(),Items=Items.Select(i=>i.Copy()).ToList(),Blanks=Blanks.Select(x=>x.Copy()).ToList(),Dense=Dense,Gap=Gap,Margin=Margin,QuickStamp=QuickStamp};
@@ -186,7 +186,8 @@ public sealed class DesktopPage {
     public List<SizePreference> Sizes=new List<SizePreference>();
 }
 public sealed class Data {
-    public int Version=1;
+    public int Version=1,LayoutRevision;
+    public const int EdgeLayoutRevision=2;
     public Dictionary<string,DesktopPage> Workspaces=new Dictionary<string,DesktopPage>();
     public string[] Hotkeys={"Ctrl+Alt+Space","Ctrl+Alt+Q","Ctrl+Alt+Enter","Ctrl+Alt+M"};
     public FocusSettings Focus=new FocusSettings();
@@ -236,13 +237,27 @@ public sealed class Store {
                     if(page.Sizes==null)page.Sizes=new List<SizePreference>();
                 }
                 if(result.Workspaces.Count==1)result.Use(result.Workspaces.Keys.First());
-                NeedsUpgrade=raw.Contains("\"RouteNew\"");
+                bool legacy=result.LayoutRevision<Data.EdgeLayoutRevision;
+                if(legacy){
+                    foreach(var page in result.Workspaces.Values){
+                        var layout=page.Active;
+                        // Only migrate the old stock spacing. Leave saved scenes, undo data,
+                        // user-specified spacing, anchors and blank rectangles untouched.
+                        if(layout!=null&&layout.Gap==16&&layout.Margin==20){
+                            layout.Gap=layout.Margin=0;
+                            layout.QuickStamp=null;
+                        }
+                    }
+                    result.LayoutRevision=Data.EdgeLayoutRevision;
+                }
+                NeedsUpgrade=legacy||raw.Contains("\"RouteNew\"");
                 Current=result;break;
             }catch{Warning="配置损坏，已尝试加载备份。";}
         }
-        if(Current==null)Current=new Data();
+        if(Current==null)Current=new Data{LayoutRevision=Data.EdgeLayoutRevision};
     }
     public void Save(){
+        if(Current.LayoutRevision<Data.EdgeLayoutRevision)Current.LayoutRevision=Data.EdgeLayoutRevision;
         string temp=PathName+".tmp";
         File.WriteAllText(temp,json.Serialize(Current),new UTF8Encoding(false));
         if(File.Exists(PathName))File.Replace(temp,PathName,PathName+".bak",true);

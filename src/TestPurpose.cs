@@ -69,6 +69,8 @@ internal static partial class Tests {
                 pane.PressTest("arrange");Pump(160);
                 Check(!pane.Visible&&s.Data.History.Count==1&&OverlapCount(batch.Select(w=>Native.Read(w.Handle)))==0,"从用途面板应用，实窗没有重叠");
                 var baseline=batch.ToDictionary(w=>w.Key,w=>Native.Read(w.Handle));
+                Check(s.Monitors.All(screen=>baseline.Values.Sum(r=>r.Intersect(screen.Work).Area)==screen.Work.Area),
+                    "按用途排版后的两块工作区按实测可见边框计算均已铺满");
                 var originalSizes=s.Data.Page.Sizes.Count;
                 var t=new DateTime(2026,1,1);
                 void Pulse(Live w,Interaction action,int ms=45,int repeats=1){

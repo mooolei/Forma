@@ -14,7 +14,12 @@ internal sealed partial class Board {
         public Display D;
         public Rect Frame;
         public double S;
-        public Rect Project(Box b)=>new Rect(Frame.X+(b.X-D.Work.X)*S,Frame.Y+(b.Y-D.Work.Y)*S,Math.Max(0,b.W*S),Math.Max(0,b.H*S));
+        public Rect Project(Box b){
+            // Round shared edges, not each tile's width or height independently.
+            double left=Math.Round(Frame.X+(b.X-D.Work.X)*S),top=Math.Round(Frame.Y+(b.Y-D.Work.Y)*S);
+            return new Rect(left,top,Math.Max(0,Math.Round(Frame.X+(b.R-D.Work.X)*S)-left),
+                Math.Max(0,Math.Round(Frame.Y+(b.B-D.Work.Y)*S)-top));
+        }
         public Point Pixel(Point p)=>new Point(D.Work.X+(p.X-Frame.X)/S,D.Work.Y+(p.Y-Frame.Y)/S);
     }
     class DragState {
@@ -86,12 +91,15 @@ internal sealed partial class Board {
                 var map=new Map{D=d,S=height/d.Work.H,Frame=new Rect(left,y+24,width,height)};
                 maps.Add(map);
                 var items=Draft.On(d).Where(i=>!i.Waiting).ToList();
-                double space=1-items.Sum(i=>i.Rect.Area)/(double)d.Work.Area;
-                var label=Text(width<170?d.Label+"  ·  "+items.Count+" 窗":d.Caption+"   "+d.Work,12,"#3C5677",true);
+                double space=EdgeFill.Unused(Draft,d)/(double)d.Work.Area;
+                var coverage=space==0?(Draft.Blanks.Any(b=>b.Device==d.Id)?"余区铺满":"已铺满"):
+                    space<.005?"空 <1%":"空 "+space.ToString("0%");
+                var compact=width<160?d.Label:d.Caption;
+                var label=Text(width<=268?compact+"  ·  "+items.Count+" 窗  ·  "+coverage:d.Caption+"   "+d.Work,12,"#3C5677",true);
                 label.ToolTip=d.Caption+"  "+d.Work+"  "+Math.Round(d.Dpi*100.0/96)+"%";
                 Put(Stage,label,left,y,width>268?width-111:width,18);
-                if(width>268)Put(Stage,Text(items.Count+" 窗  ·  空 "+Math.Max(0,space).ToString("0%"),12,"#546D8C"),left+width-96,y,98,18);
-                var frame=new Border{CornerRadius=new CornerRadius(7),BorderThickness=new Thickness(1.4),BorderBrush=Color(drawing?"#2668CB":"#89A0BA"),Background=dots,ClipToBounds=true};
+                if(width>268)Put(Stage,Text(items.Count+" 窗  ·  "+coverage,12,"#546D8C"),left+width-96,y,98,18);
+                var frame=new Border{CornerRadius=new CornerRadius(Draft.Gap==0?0:7),BorderThickness=new Thickness(1.4),BorderBrush=Color(drawing?"#2668CB":"#89A0BA"),Background=dots,ClipToBounds=true};
                 Put(Stage,frame,left-1,y+23,width+2,height+2);
                 foreach(var hole in Draft.Blanks.Where(q=>q.Device==d.Id)){
                     var r=map.Project(hole.Rect);
@@ -111,14 +119,17 @@ internal sealed partial class Board {
         var live=session.Get(i.Key);if(live==null)return;
         var r=map.Project(i.Rect);bool active=blank==null&&i.Key==Selected;
         var clipped=Rect.Intersect(r,map.Frame);if(clipped.IsEmpty||clipped.Width<1||clipped.Height<1)return;r=clipped;
-        var tile=new Border{CornerRadius=new CornerRadius(5),BorderThickness=new Thickness(active?2:1),BorderBrush=Color(active?"#1858BA":Edge(i.Weight)),Background=Color(Fill(i.Weight)),ClipToBounds=true,
+        var tile=new Border{CornerRadius=new CornerRadius(Draft.Gap==0?0:5),BorderThickness=new Thickness(active?2:1),BorderBrush=Color(active?"#1858BA":Edge(i.Weight)),Background=Color(Fill(i.Weight)),ClipToBounds=true,
             Cursor=i.Pin?Cursors.Hand:Cursors.SizeAll,ToolTip=i.Name+"\n"+i.Rect+" · "+Roles.Text(i.Weight)+(i.Pin?" · 位置固定":"")};
         var grid=new Grid();tile.Child=grid;
         string fg=Ink(i.Weight);
         var middle=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(6,0,6,0)};
         grid.Children.Add(middle);
         string title=Title(i,live);
-        if(string.IsNullOrEmpty(i.Alias)&&title.Length>Math.Max(7,r.Width/10)){
+        if(string.IsNullOrEmpty(i.Alias)&&(i.Purpose?.Id=="qsim"||i.Purpose?.Id=="mux")){
+            var peers=Draft.Items.Where(w=>w.Purpose?.Id==i.Purpose.Id&&string.IsNullOrEmpty(w.Alias)).ToList();
+            title=(i.Purpose.Id=="qsim"?"QSim":"Muxboard")+(peers.Count>1?"  "+(peers.IndexOf(i)+1):"");
+        }else if(string.IsNullOrEmpty(i.Alias)&&title.Length>Math.Max(7,r.Width/10)){
             var peers=Draft.Items.Where(w=>w.Exe==i.Exe).OrderBy(w=>session.Get(w.Key)?.Rect.Cy/120).ThenBy(w=>session.Get(w.Key)?.Rect.X).ToList();
             title=ShortName(live)+(peers.Count>1?"  "+(peers.IndexOf(i)+1):"");
         }
@@ -213,6 +224,7 @@ internal sealed partial class Board {
         Render();
     }
     string LocalMove(Display d,Item edited){
+        if(edited==null)EdgeFill.Preview(Draft,d);
         string issue=Packing.Check(Draft,d);if(issue==null)return null;
         var stable=new HashSet<string>(Draft.On(d).Where(i=>!i.Waiting&&(i==edited||!Draft.Blanks.Any(z=>z.Device==d.Id&&z.Rect.Overlaps(i.Rect))&&(edited==null||!edited.Rect.Overlaps(i.Rect)))).Select(i=>i.Key));
         var prev=Draft.On(d).Count(i=>i.Waiting);
@@ -221,8 +233,8 @@ internal sealed partial class Board {
         if(err==null&&layout.On(d).Count(i=>i.Waiting)<=prev){Draft=layout;return null;}
         return Packing.Arrange(Draft,d,edited==null?null:new HashSet<string>{edited.Key},true);
     }
-    void ClearBlanks(Display d){Change(()=>{Draft.Blanks.RemoveAll(b=>b.Device==d.Id);return null;},"本屏留白已释放。");}
-    void DropBlank(){if(blank!=null)Change(()=>{Draft.Blanks.Remove(blank);return null;},"已释放该区域。");}
+    void ClearBlanks(Display d){Change(()=>{Draft.Blanks.RemoveAll(b=>b.Device==d.Id);EdgeFill.Preview(Draft,d);return null;},"本屏留白已释放。");}
+    void DropBlank(){if(blank!=null)Change(()=>{var d=Draft.Screen(blank.Device);Draft.Blanks.Remove(blank);EdgeFill.Preview(Draft,d);return null;},"已释放该区域。");}
     bool BlankKeys(Key k){
         if(k==Key.Delete){DropBlank();return true;}
         if(k!=Key.Up&&k!=Key.Down&&k!=Key.Left&&k!=Key.Right)return false;

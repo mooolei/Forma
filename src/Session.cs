@@ -196,7 +196,7 @@ public sealed class Session {
             if(!Native.Ready(l))return l.Exe+" 无响应、存在对话框或权限不同，请暂时取消勾选。";
             participants.Add(l);i.Bind(l);
             if(i.Waiting){if(!l.Minimized)down.Add(l);continue;}
-            if(!l.Minimized&&l.Rect.Diff(i.Rect)<=1)continue;
+            if(!l.Minimized&&l.Rect.Equals(i.Rect))continue;
             moves.Add(l,i.Rect);
         }
         if(!consent&&down.Count!=0)return "请确认哪些窗口可以收起。";

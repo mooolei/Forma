@@ -78,7 +78,7 @@ internal sealed partial class Resident : IDisposable {
         receiver=new HwndSource(p);receiver.AddHook(Handle);
         logo=Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location);
         menu=new Forms.ContextMenuStrip{Font=new Drawing.Font("Microsoft YaHei UI",9.5f),ShowImageMargin=false};
-        icon=new Forms.NotifyIcon{Icon=logo,Text="Forma · 随形 3.1 · 单击分屏预览",ContextMenuStrip=menu,Visible=true};
+        icon=new Forms.NotifyIcon{Icon=logo,Text="Forma · 随形 3.2 · 单击分屏预览",ContextMenuStrip=menu,Visible=true};
         menu.Opening+=(o,e)=>{e.Cancel=false;BuildMenu();};
         menu.Items.Add("Forma · 随形");
         icon.MouseClick+=(o,e)=>{if(e.Button==Forms.MouseButtons.Left)OpenQuick(true);};
@@ -118,7 +118,7 @@ internal sealed partial class Resident : IDisposable {
         hooks.Add(Native.SetWinEventHook(0x000A,0x000B,IntPtr.Zero,events,0,0,2));
         hooks.Add(Native.SetWinEventHook(0x0017,0x0017,IntPtr.Zero,events,0,0,2));
         timer.Start();
-        session.Store.Log("启动 3.1 | 仅当前桌面 | 显示器 "+session.Monitors.Count+" | 可选窗口 "+session.Catalog.Count+" | 全局快捷键 "+registered.Count+"/4 | 智能聚焦 "+data.Focus.Enabled+" | 鼠标 "+session.Controller.MouseReady+" | 事件 "+hooks.Count(h=>h!=IntPtr.Zero)+"/3");
+        session.Store.Log("启动 3.2 | 仅当前桌面 | 显示器 "+session.Monitors.Count+" | 可选窗口 "+session.Catalog.Count+" | 全局快捷键 "+registered.Count+"/4 | 智能聚焦 "+data.Focus.Enabled+" | 鼠标 "+session.Controller.MouseReady+" | 事件 "+hooks.Count(h=>h!=IntPtr.Zero)+"/3");
         if(!tray)OpenQuick();
         else if(data.Pending!=null||!string.IsNullOrEmpty(session.Store.Warning))Inform(session.Message);
     }
@@ -126,7 +126,7 @@ internal sealed partial class Resident : IDisposable {
         quick=new QuickPane(session,watcher,k=>Open(k),()=>board.FocusSheet(quick.Win),UpdateIcon,Inform,testing);
     }
     void UpdateIcon(){
-        icon.Text=session.Data.Smart.Paused?"Forma · 随形 3.1 · 自动功能已暂停":"Forma · 随形 3.1 · 单击预览，右键设置";
+        icon.Text=session.Data.Smart.Paused?"Forma · 随形 3.2 · 自动功能已暂停":"Forma · 随形 3.2 · 单击预览，右键设置";
     }
     void OpenQuick(bool fromTray=false){
         if(quitting||session.Acting||board==null||board.Open&&!board.Win.IsEnabled||quick.Visible&&!quick.Win.IsEnabled)return;

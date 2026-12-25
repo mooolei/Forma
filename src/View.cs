@@ -138,13 +138,17 @@ internal sealed partial class Board {
     public void OpenPanel(string key=null){
         if(!Open){
             session.Scan();icons.Clear();
-            Win.Title="Forma · 随形  ·  "+(session.Data.Page.Name.Length>0?session.Data.Page.Name:"当前虚拟桌面")+"   |   3.1";
+            Win.Title="Forma · 随形  ·  "+(session.Data.Page.Name.Length>0?session.Data.Page.Name:"当前虚拟桌面")+"   |   3.2";
             var l=session.Current();
             if(l.Items.Count==0&&l.Blanks.Count==0&&session.Data.Active.Items.Count==0&&session.Data.Original==null){
                 l=session.Start(false);
                 var err=Packing.ArrangeAll(l);
                 Load(l,key,err??"首次试排 · 已选中全部普通窗口，核对后应用。",false);
-            }else Load(l,key,"显示当前实际位置。点「整理本屏」预览新的排法。",false);
+            }else{
+                foreach(var i in l.Items.Where(i=>!i.Waiting))Native.Measure(session.Get(i.Key),i,l.Screen(i.Device));
+                bool adjusted=EdgeFill.Preview(l);
+                Load(l,key,adjusted?"已预览贴边排版。点「应用布局」生效，取消不会移动窗口。":"显示当前实际位置。点「整理本屏」预览新的排法。",false);
+            }
             if(!string.IsNullOrWhiteSpace(session.Message)){Hint(session.Message,true);session.Message="";RenderStatus();}
             Win.Show();
         }else if(key!=null&&session.Get(key)!=null)Select(key);
@@ -210,8 +214,12 @@ internal sealed partial class Board {
         var live=session.Get(key);if(live==null)return;
         Selected=key;
         Change(()=>{
-            if(!add){Draft.Items.RemoveAll(x=>x.Key==key);return null;}
-            var i=session.Add(Draft,live);var d=Draft.Screen(i.Device);
+            if(!add){
+                var prior=Draft.Find(key);
+                if(prior!=null){Draft.Items.Remove(prior);EdgeFill.Preview(Draft,Draft.Screen(prior.Device));}
+                return null;
+            }
+            var i=session.Add(Draft,live);var d=Draft.Screen(i.Device);Native.Measure(live,i,d);
             if(!Packing.FitSingle(Draft,i,d))return Packing.Arrange(Draft,d);
             return null;
         },add?"已加入预览。只在点击应用后移动窗口。":"已取消管理。该窗口不会被移动或关闭。",true);
@@ -244,10 +252,12 @@ internal sealed partial class Board {
         Change(()=>{
             if(i.Pin||i.LockScreen)return "请先解除位置或屏幕固定。";
             if(i.Weight==8&&Draft.On(d).Any(w=>w.Weight==8))i.Weight=4;
+            var source=Draft.Screen(i.Device);
             if(!Packing.FitSingle(Draft,i,d)){
-                i.Rect=i.Rect.Map(Draft.Screen(i.Device).Work,d.Work);i.Device=d.Id;
-                return Packing.Arrange(Draft,d);
+                i.Rect=i.Rect.Map(source.Work,d.Work);i.Device=d.Id;
+                var issue=Packing.Arrange(Draft,d);if(issue!=null)return issue;
             }
+            EdgeFill.Preview(Draft,source);
             return null;
         },"已移到 "+d.Caption+"。");
     }

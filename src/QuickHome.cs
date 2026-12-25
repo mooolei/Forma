@@ -73,17 +73,20 @@ internal sealed partial class QuickPane {
         foreach(var display in layout.Screens.OrderBy(d=>d.Work.X).ThenBy(d=>d.Work.Y)){
             var frame=display.Work;
             var stack=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(surface.Children.Count>0?gap:0,0,0,0)};
-            var canvas=new Canvas{Width=frame.W*factor,Height=frame.H*factor,ClipToBounds=true,Background=Visuals.Color(dark?"#17191C":"#E3E9F1")};
-            var wrap=new Border{Child=canvas,BorderBrush=Ink("Line"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(5)};
+            double X(int edge)=>Math.Round((edge-frame.X)*factor);
+            double Y(int edge)=>Math.Round((edge-frame.Y)*factor);
+            var canvas=new Canvas{Width=X(frame.R),Height=Y(frame.B),ClipToBounds=true,Background=Visuals.Color(dark?"#17191C":"#E3E9F1")};
+            var wrap=new Border{Child=canvas,BorderBrush=Ink("Line"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(layout.Gap==0?0:5)};
             foreach(var z in layout.Blanks.Where(z=>z.Device==display.Id)){
-                var block=new Border{Width=z.Rect.W*factor,Height=z.Rect.H*factor,Background=Visuals.Color(dark?"#373D46":"#CBD5E2"),CornerRadius=new CornerRadius(3)};
-                Canvas.SetLeft(block,(z.Rect.X-frame.X)*factor);Canvas.SetTop(block,(z.Rect.Y-frame.Y)*factor);canvas.Children.Add(block);
+                var block=new Border{Width=X(z.Rect.R)-X(z.Rect.X),Height=Y(z.Rect.B)-Y(z.Rect.Y),Background=Visuals.Color(dark?"#373D46":"#CBD5E2"),CornerRadius=new CornerRadius(3)};
+                Canvas.SetLeft(block,X(z.Rect.X));Canvas.SetTop(block,Y(z.Rect.Y));canvas.Children.Add(block);
             }
             if(plan.Result!=null&&plan.Error==null){
                 foreach(var item in layout.On(display).Where(i=>!i.Waiting)){
                     var r=item.Rect;
-                    var tile=Tile(item,r.W*factor-1.5,r.H*factor-1.5);
-                    Canvas.SetLeft(tile,(r.X-frame.X)*factor+.75);Canvas.SetTop(tile,(r.Y-frame.Y)*factor+.75);
+                    var tile=Tile(item,X(r.R)-X(r.X),Y(r.B)-Y(r.Y));
+                    if(layout.Gap==0)tile.Resources["ControlRadius"]=new CornerRadius(0);
+                    Canvas.SetLeft(tile,X(r.X));Canvas.SetTop(tile,Y(r.Y));
                     canvas.Children.Add(tile);
                 }
             }

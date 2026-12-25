@@ -99,7 +99,10 @@ internal sealed partial class Board {
         var issue=LocalMove(d,null);check(issue==null&&Packing.Check(Draft)==null,"框选预留空间 "+issue);
         blank=Draft.Blanks.First();BlankKeys(Key.Right);check(blank.Rect.X==d.Work.X+1104,"方向键微调");
         Snap("留白");
-        Press("Action");check(Draft.Blanks.Count==0,"删除预留区");
+        var marked=blank.Rect;
+        Press("Action");check(Draft.Blanks.Count==0&&EdgeFill.Unused(Draft,d)==0,"删除预留区后立即回填，其他窗口没有缝隙");
+        Press("Undo");check(Draft.Blanks.Single().Rect.Equals(marked),"撤销删除后框选区域回到原位");
+        ClearBlanks(d);check(Draft.Blanks.Count==0&&EdgeFill.Unused(Draft,d)==0,"清除本屏的框选也回填余下空间");
         Win.Width=1100;Win.Height=715;
         Snap("紧凑面板");
         Press("Chosen");check(rows.Count==Draft.Items.Count,"窗口筛选");
@@ -165,6 +168,27 @@ internal sealed partial class Board {
         Dialog("Tune","校准");
         Dialog("SaveScene","保存");
         Dialog("Help","说明");
+        // Show the same topology as the edge regression in the real preview control,
+        // with invented labels only. No desktop captures or user window data.
+        var prior=session.Catalog;
+        try{
+            Win.Width=1296;Win.Height=856;
+            var demo=Tests.EdgeExample();
+            var captions=new[]{"Wind","VS Code","QSim · 示例分析","ChatGPT","Folio","Muxboard · 示例","Xshell"};
+            demo.Screens[0].Label="屏 1";demo.Screens[1].Label="屏 2";
+            session.Catalog=demo.Items.Select((i,k)=>new Live{Key=i.Key,Title=captions[k],Exe=i.Exe,Device=i.Device,Rect=i.Rect,Resize=i.Resizable}).ToList();
+            foreach(var item in demo.Items)icons[item.Key]=null;
+            demo=QuickLayout.Solve(demo,"qsim",out var demoError);
+            check(demoError==null&&demo.Screens.All(m=>EdgeFill.Unused(demo,m)==0),"双屏贴边示例来自实际预览求解器");
+            Load(demo,"qsim","示例",false);
+            Win.UpdateLayout();Render();Win.UpdateLayout();
+            var shot=new RenderTargetBitmap((int)Stage.ActualWidth,(int)Stage.ActualHeight,96,96,PixelFormats.Pbgra32);
+            var backdrop=new DrawingVisual();
+            using(var pen=backdrop.RenderOpen())pen.DrawRectangle(Visuals.Color("#EBF0F7"),null,new Rect(0,0,shot.PixelWidth,shot.PixelHeight));
+            shot.Render(backdrop);shot.Render(Stage);
+            var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(shot));
+            using(var f=File.Create(Path.Combine(folder,"贴边示例.png")))encoder.Save(f);
+        }finally{session.Catalog=prior;icons.Clear();}
     }
 }
 }

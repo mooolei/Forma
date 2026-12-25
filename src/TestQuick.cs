@@ -41,6 +41,10 @@ internal static partial class Tests {
         Check(s.Catalog.Count==p.Keys.Count+p.Skipped.Count,"每个识别到的窗口都有参与或具体跳过原因");
         Check(!p.Keys.Any(k=>s.Get(k).Minimized)&&s.Catalog.Where(w=>!w.Minimized&&!s.Data.Page.SkipWindows.Contains(w.Key)&&QuickLayout.Protected(s,w)==null).All(w=>p.Keys.Contains(w.Key)),"被遮挡和同名窗口全部计入，最小化与手动排除除外");
         if(p.Keys.Count>1){
+            if(p.Error==null)foreach(var d in p.Result.Screens){
+                long free=EdgeFill.Unused(p.Result,d);
+                Log(d.Caption+"   未分配 "+free+" 像素，工作区 "+d.Work+"，外边距 "+p.Result.Margin+"，间距 "+p.Result.Gap);
+            }
             Check(p.Error==null&&p.Visible==p.Keys.Count&&Packing.Check(p.Result)==null,"只读预览全员平铺，无重叠和越界 "+p.Error);
         }
         Check(s.CorrectSpace,"全程只读，不应用用户的真实窗口");

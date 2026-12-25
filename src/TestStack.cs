@@ -28,6 +28,8 @@ internal static partial class Tests {
                 int n=OverlapCount(actual.Select(w=>w.Rect));
                 Check(!quick.Visible&&n==0&&actual.All(w=>!w.Minimized&&!w.Maximized&&w.Rect.Diff(layout.Find(w.Key).Rect)<=2&&
                     s.Monitors.Any(d=>d.Work.Contains(w.Rect))),tag+"  "+actual.Count+" 扇，重叠 "+n+" 对，全部实测位置符合预览");
+                Check(s.Monitors.All(d=>actual.Sum(w=>w.Rect.Intersect(d.Work).Area)==d.Work.Area),
+                    tag+"  两块工作区实测均无未分配像素");
             }
             try{
                 foreach(var w in windows.Skip(6))Native.Minimize(w);
@@ -58,6 +60,7 @@ internal static partial class Tests {
                 s.Data.Active=new Layout{Screens=s.Monitors.Select(m=>m.Copy()).ToList(),Dense=true};
                 int k=0;
                 foreach(var l in batch){
+                    if(k==2)WindowUse.Set(s,s.Get(l.Key),"mux");
                     var i=s.Add(s.Data.Active,s.Get(l.Key));i.Size=Profile.For(profile[k],k==2?"Muxboard":"");
                     i.Weight=new[]{2,4,1,4,2,2}[k];i.Manual=true;k++;
                 }
@@ -82,6 +85,7 @@ internal static partial class Tests {
                 Check(quick.Visible&&s.Data.History.Count==history&&Native.IsIconic(batch[2].Handle)&&quick.Plan.Keys.Count==6,"预览后状态变更，不照旧计划强行搬动");
                 quick.Hide();
                 s.Data.Active=new Layout{Screens=s.Monitors.Select(m=>m.Copy()).ToList()};
+                s.Data.Page.Sizes.Clear();
                 Native.Move(windows.ToDictionary(w=>w,w=>one));s.Scan();Show();p=quick.Plan;PlanDetails(p);
                 Check(p.Error==null&&p.Keys.Count==12&&p.Visible==12,"十二窗挤在同一屏时全部参与，空闲物理屏可分担");
                 quick.PressTest("arrange");Pump(1150);Verify(p,"12 窗从 66 对重叠恢复");
@@ -89,6 +93,39 @@ internal static partial class Tests {
                 Show();var repeated=quick.Plan;
                 Check(repeated.Error==null&&repeated.Transfers==0&&repeated.Result.Items.All(i=>i.Rect.Diff(s.Get(i.Key).Rect)<=2),"12 窗再次打开预览不漂移");
                 quick.Hide();
+                // Repeat the seven-window regression at native resolution. The first
+                // test window models a client with a fixed 1097 x 617 visible frame.
+                var example=EdgeExample(true);
+                var seven=windows.Take(example.Items.Count).ToList();
+                foreach(var w in windows.Skip(seven.Count))Native.Minimize(w);
+                var before=seven.Select((w,index)=>new{w,rect=example.Items[index].Rect}).ToDictionary(z=>z.w,z=>z.rect);
+                Native.Move(before);s.Scan();
+                s.Data.Page.Sizes.Clear();
+                s.Data.Active=new Layout{Screens=s.Monitors.Select(m=>m.Copy()).ToList()};
+                for(int index=0;index<seven.Count;index++){
+                    var w=s.Get(seven[index].Key);var template=example.Items[index];
+                    WindowUse.Set(s,w,template.Purpose.Id);
+                    var i=s.Add(s.Data.Active,w);i.Size=template.Size.Copy();i.Weight=template.Weight;
+                    if(!template.Resizable)i.Size.Calibrated=true;
+                }
+                Show();p=quick.Plan;
+                Check(p.Keys.Count==7&&p.Error==null&&p.Result.Find(seven[2].Key).Rect.Equals(new Box(1097,0,1463,1392)),
+                    "七窗复现，分析页从居中 1100 像素高调整到整列 1392 像素高");
+                quick.PressTest("arrange");Pump(350);Verify(p,"从旧版居中空带与一像素重叠恢复");
+                Check(Native.Read(seven[0].Handle).Equals(new Box(0,0,1097,617))&&
+                    Native.Read(seven[1].Handle).Equals(new Box(0,617,1097,775))&&
+                    Native.Read(seven[2].Handle).Equals(new Box(1097,0,1463,1392))&&
+                    Native.Read(seven[5].Handle).W==1440&&Native.Read(seven[5].Handle).H<=456,
+                    "逐像素回读固定窗口、编辑器、分析页与竖屏卡片，全部符合目标边界");
+                var applied=seven.ToDictionary(w=>w,w=>Native.Read(w.Handle));
+                var code=seven[1];var offset=applied[code];offset.X++;offset.W--;
+                Native.Move(new Dictionary<Live,Box>{{code,offset}});
+                Show();p=quick.Plan;quick.PressTest("arrange");Pump(190);Verify(p,"再分屏修补一像素手动偏移");
+                Check(Native.Read(code.Handle).Equals(applied[code]),"应用阶段处理一像素的缝隙");
+                Show();quick.PressTest("undoLayout");Pump(100);
+                Check(Native.Read(code.Handle).Equals(offset),"撤销能找回手动的一像素偏移");
+                Show();quick.PressTest("undoLayout");Pump(100);
+                Check(before.All(pair=>Native.Read(pair.Key.Handle).Equals(pair.Value)),"再次撤销，七窗回到原来尺寸和位置");
                 Check(s.Data.Pending==null,"没有残留未完成状态");
             }finally{
                 quick.Shutdown();

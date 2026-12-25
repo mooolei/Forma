@@ -106,12 +106,12 @@ internal sealed class QuickLayout {
     // tab purpose, native size constraints, manual moves, pins, new windows and work area changes.
     internal static string Signature(Layout l,ISet<string> only=null){
         string Rect(Box r)=>r.X+","+r.Y+","+r.W+","+r.H;
-        var parts=new List<string>{Layout.Topology(l.Screens),l.Gap+" "+l.Margin+" "+l.Dense};
+        var parts=new List<string>{"edge-2",Layout.Topology(l.Screens),l.Gap+" "+l.Margin+" "+l.Dense};
         foreach(var blank in l.Blanks)parts.Add(blank.Device+":"+Rect(blank.Rect));
         foreach(var i in l.Items.Where(i=>only==null||only.Contains(i.Key)).OrderBy(i=>i.Key,StringComparer.Ordinal)){
             var d=l.Screen(i.Device);
             parts.Add(string.Join("|",i.Key,i.Device,Rect(i.Rect),i.Weight,i.RankChosen,i.LockScreen,i.Required,i.Pin,i.Resizable,
-                i.Min(d),i.MaxWidth,i.MaxHeight,i.Size.Calibrated,i.Size.Wide,i.Purpose?.Id,i.Purpose?.Learned,i.Purpose?.Width,i.Purpose?.Height));
+                i.Min(d),i.MaxWidth,i.MaxHeight,i.SystemMaxW,i.SystemMaxH,i.Size.Calibrated,i.Size.Wide,i.Purpose?.Id,i.Purpose?.Learned,i.Purpose?.Width,i.Purpose?.Height));
         }
         return Live.Hash(string.Join("\n",parts));
     }
@@ -147,7 +147,7 @@ internal sealed class QuickLayout {
                         if(!overflow&&other.Count>=local.Count-1)continue;
                         foreach(var i in local.Where(i=>i.Key!=active&&!i.Required&&!i.LockScreen&&i.Resizable&&i.Weight!=8&&
                             !moved.Contains(i.Key)).OrderBy(i=>i.Weight).ThenByDescending(i=>i.Size.Wide)
-                            .GroupBy(i=>new {i.Rect,i.Weight,i.Manual,i.Size.Wide,Min=i.Min(d),i.MaxWidth,i.MaxHeight,
+                            .GroupBy(i=>new {i.Rect,i.Weight,i.Manual,i.Size.Wide,Min=i.Min(d),i.MaxWidth,i.MaxHeight,i.SystemMaxW,i.SystemMaxH,
                                 Use=i.Purpose?.Id,i.Size.Calibrated,Learned=i.Purpose?.Learned})
                             .Select(g=>g.First()).Take(local.Count>25?3:8)){
                             var candidate=model.Copy();var it=candidate.Find(i.Key);

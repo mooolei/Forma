@@ -27,7 +27,7 @@ internal sealed partial class Board {
             Entry(i.Must?"允许进入待切换":"始终可见",()=>Toggle("must")),
             Entry(i.LockScreen?"允许跨屏整理":"固定在此屏",()=>Toggle("screen")),
             Entry(i.Waiting?"尝试放回屏幕":"移至待切换",()=>Change(()=>{
-                if(!i.Waiting){i.Waiting=true;return null;}
+                if(!i.Waiting){i.Waiting=true;EdgeFill.Preview(Draft,Draft.Screen(i.Device));return null;}
                 var d=Draft.Screen(i.Device);if(Packing.FitSingle(Draft,i,d))return null;
                 bool required=i.Must;i.Must=true;string issue=Packing.Arrange(Draft,d);i.Must=required;return issue;
             },"已调整待切换名单，应用前会核对。"),!i.Required||i.Waiting),null
@@ -66,13 +66,13 @@ internal sealed partial class Board {
         var subset=Filtered().Where(l=>!l.Busy).ToList();
         Menu(Btn("CheckMenu"),new[]{
             Entry("勾选筛选结果  ("+subset.Count+")",()=>Change(()=>{foreach(var w in subset)session.Add(Draft,w);return Packing.ArrangeAll(Draft);},"已勾选当前筛选结果。",true)),
-            Entry("取消勾选筛选结果",()=>Change(()=>{Draft.Items.RemoveAll(i=>subset.Any(w=>w.Key==i.Key));return null;},"已取消选中，未移动真实窗口。")),
+            Entry("取消勾选筛选结果",()=>Change(()=>{Draft.Items.RemoveAll(i=>subset.Any(w=>w.Key==i.Key));EdgeFill.Preview(Draft);return null;},"已取消选中，未移动真实窗口。")),
             Entry("将结果中已勾选的窗口设为后台",()=>Change(()=>{
                 foreach(var i in Draft.Items.Where(i=>subset.Any(w=>w.Key==i.Key)))i.Weight=1;
                 return Packing.ArrangeAll(Draft);
             },"已批量设为后台。")),null,
             Entry("清空选择",()=>Change(()=>{Draft.Items.Clear();tab=0;return null;},"已清空窗口选择。")),
-            Entry("清除全部留白",()=>Change(()=>{Draft.Blanks.Clear();return null;},"已释放全部预留区。"),Draft.Blanks.Count>0)
+            Entry("清除全部留白",()=>Change(()=>{Draft.Blanks.Clear();EdgeFill.Preview(Draft);return null;},"已释放全部预留区。"),Draft.Blanks.Count>0)
         });
     }
     void SceneMenu(){
@@ -219,13 +219,13 @@ internal sealed partial class Board {
             return null;
         }))return;
         session.Data.Page.Name=spaceName.Text.Trim();
-        Win.Title="Forma · 随形  ·  "+(session.Data.Page.Name.Length>0?session.Data.Page.Name:"当前虚拟桌面")+"   |   3.1";
+        Win.Title="Forma · 随形  ·  "+(session.Data.Page.Name.Length>0?session.Data.Page.Name:"当前虚拟桌面")+"   |   3.2";
         session.Data.Hotkeys=keys;session.Data.AutoFill=fill.IsChecked==true;session.Store.Save();keysChanged();
         if(g!=Draft.Gap||m1!=Draft.Margin)Change(()=>{Draft.Gap=g;Draft.Margin=m1;return Packing.ArrangeAll(Draft);},"已预览新间距。");
         else{Hint("设置已保存。");RenderStatus();}
     }
     void Instructions(){
-        var d=new Sheet(Win,"Forma · 随形 3.1",540);
+        var d=new Sheet(Win,"Forma · 随形 3.2",540);
         d.Line("按 Ctrl + Alt + Space 打开快捷面板，点预览中的窗口选择主力，按 Enter 分屏。窗口保持在当前 Windows 桌面。");
         d.Line("快捷面板右键窗口可选择用途、记住当前大小，或恢复自动识别。手调边框后会优先沿用新尺寸。");
         d.Line("QSim 网页优先主位，点击后平滑展开到工作区。Muxboard 只保留顶部卡片。编辑器多留高度，终端优先保留行宽。");

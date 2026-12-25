@@ -158,9 +158,10 @@ public static class Packing {
         var work=all.Where(i=>!fixedItems.Contains(i)&&(!keepHidden||!i.Waiting||i.Required)).ToList();
         if(work.Count==0)return Check(l,d);
         var space=Space(l,d,fixedItems.Where(i=>!i.Waiting).Select(i=>i.Rect));
-        var adaptive=AdaptiveTiling.Find(l,d,work,space);
+        var adaptive=ReservedTiling.Find(l,d,work,space)??AdaptiveTiling.Find(l,d,work,space);
         if(adaptive!=null){
             foreach(var pair in adaptive){pair.Key.Waiting=false;pair.Key.Rect=pair.Value;}
+            EdgeFill.Extend(l,d,work);
             return Check(l,d);
         }
         Option best=null;
@@ -194,6 +195,7 @@ public static class Packing {
             i.Waiting=!best.Boxes.TryGetValue(i,out var b);
             if(!i.Waiting)i.Rect=b;
         }
+        EdgeFill.Extend(l,d,work);
         return Check(l,d);
     }
     public static bool FitSingle(Layout l,Item i,Display d,bool requireGoal=false){
@@ -201,7 +203,22 @@ public static class Packing {
         var cells=Space(l,d,l.On(d).Where(j=>!j.Waiting&&j!=i).Select(j=>j.Rect));
         var r=Choose(i,d,cells,i.Device==d.Id?i.Rect:d.Work,0,1,requireGoal);
         if(r.Area==0)return false;
-        i.Rect=r;i.Device=d.Id;i.Waiting=false;return true;
+        i.Rect=r;i.Device=d.Id;i.Waiting=false;
+        if(l.Gap==0&&l.Margin==0)EdgeFill.Extend(l,d,new[]{i});
+        return true;
+    }
+    // The first transferred window may already fill the destination. A later one
+    // can still fit if the user explicitly requested balancing between screens.
+    static bool ReflowTransfer(Layout l,Item item,Display d){
+        if(l.Gap!=0||l.Margin!=0)return false;
+        var on=l.On(d).Where(i=>!i.Waiting).ToList();
+        if(on.Count==0||on.Sum(i=>i.Min(d).Area)+item.Min(d).Area>d.Work.Area)return false;
+        var trial=l.Copy();trial.Dense=true;
+        var next=trial.Find(item.Key);
+        next.Rect=next.Rect.Map(l.Screen(item.Device).Work,d.Work);next.Device=d.Id;next.Waiting=false;
+        if(Arrange(trial,d,null,true)!=null||next.Waiting||on.Any(i=>trial.Find(i.Key).Waiting))return false;
+        foreach(var current in on)current.Rect=trial.Find(current.Key).Rect;
+        item.Device=d.Id;item.Rect=next.Rect;item.Waiting=false;return true;
     }
     public static string ArrangeAll(Layout l,bool cross=false){
         foreach(var d in l.Screens){var reason=Arrange(l,d);if(reason!=null)return reason;}
@@ -209,7 +226,7 @@ public static class Packing {
             foreach(var i in l.Items.Where(q=>q.Waiting&&!q.LockScreen&&!q.Pin).OrderByDescending(q=>q.Weight)){
                 foreach(var d in l.Screens.Where(z=>z.Id!=i.Device).OrderByDescending(z=>z.Work.Area-l.On(z).Where(w=>!w.Waiting).Sum(w=>w.Rect.Area))){
                     if(i.Weight==8&&l.On(d).Any(x=>x.Weight==8))continue;
-                    if(FitSingle(l,i,d))break;
+                    if(FitSingle(l,i,d)||ReflowTransfer(l,i,d))break;
                 }
             }
         }
@@ -224,7 +241,7 @@ public static class Packing {
         i.Weight=weight;i.RankChosen=true;
         if(i.Pin)return null;
         var before=l.Copy();
-        if(prior==null||weight!=8){
+        if((prior==null||weight!=8)&&(l.Gap!=0||l.Margin!=0||!visible)){
             if(FitSingle(l,i,d,true)&&Check(l,d)==null&&(!visible||weight<old||i.Rect.Area>=was.Area))return null;
             i.Rect=was;i.Waiting=!visible;
         }

@@ -18,7 +18,7 @@ internal static partial class Tests {
             if(args.Length>0&&args[0]=="fixtures"){Fixtures(args);return 0;}
             File.WriteAllText(Report,"Forma · 随形 · "+DateTime.Now.ToString("s")+Environment.NewLine);
             if(args.Contains("unit")){
-                BalanceChecks();Geometry(new[]{"geometry","long"});
+                EdgeChecks();BalanceChecks();Geometry(new[]{"geometry","long"});
                 Log("完成");return 0;
             }
             var displays=Native.Displays();var list=Native.List(displays);
@@ -30,7 +30,8 @@ internal static partial class Tests {
                 using(var probe=new Form{ShowInTaskbar=false,Text="Forma.Probe"})Log("virtual desktops "+keys.Count+" foreground "+keys.IndexOf(Desktops.Of(Native.GetForegroundWindow()))+" empty "+keys.IndexOf("")+" probe "+keys.IndexOf(Desktops.Of(probe.Handle))+" here "+Desktops.Here(probe.Handle));
                 foreach(var l in list.Where(x=>!x.Minimized))Log(l.Exe+" | "+l.Class+" | "+l.Rect+" | "+l.Rect.X+","+l.Rect.Y+(l.Front?" front":"")+" #"+keys.IndexOf(Desktops.Of(l.Handle)));
             }
-            if(args.Contains("balance"))BalanceChecks();
+            if(args.Contains("edge"))EdgeChecks();
+            else if(args.Contains("balance"))BalanceChecks();
             else if(args.Contains("quick"))TestQuick();
             else if(args.Contains("split"))SplitChecks(args);
             else if(args.Contains("preflight"))Preflight();

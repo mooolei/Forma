@@ -35,6 +35,7 @@ internal static partial class Tests {
             var l=local.Current();
             for(int k=0;k<7;k++){
                 var w=local.Add(l,live[k]);w.Size=Profile.For(k<4?"Code":k==4?"Chrome":k==5?"ChatGPT":"Folio",k==4?"Muxboard":"");
+                if(k==4)w.Purpose=WindowUse.For("mux");
                 w.Weight=new[]{8,2,2,1,1,8,2}[k];
                 var d=l.Screen(w.Device);
                 w.Rect=k<4?new Box(d.Work.X+k%2*1280,k/2*690,1280,690):new Box(d.Work.X,new[]{0,640,1870}[k-4],1440,new[]{630,1230,630}[k-4]);

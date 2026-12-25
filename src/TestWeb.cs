@@ -84,11 +84,11 @@ internal static partial class Tests {
             if(gaps.Any())Log("网页 rAF 不同视口 "+samples.Length+" 次，间隔中位数 "+gaps.OrderBy(v=>v).ElementAt(gaps.Count/2)+" ms，最长 "+gaps.Max()+" ms");
             Check(result.Reached&&samples.Length>1,"网页重排与本机定位完成");
         }
-        Native.Move(new Dictionary<Live,Box>{{w,new Box(d.Work.X+50,d.Work.Y+50,1400,456)}});
+        Native.Move(new Dictionary<Live,Box>{{w,new Box(d.Work.X,d.Work.Y,1440,448)}});
         Thread.Sleep(540);
         var cards=File.ReadAllLines(report).LastOrDefault(x=>x.StartsWith("cards "));
         Check(cards!=null&&cards.StartsWith("cards 5 "),"本地模拟看板的五张指标卡在同一行完整可见 "+cards);
-        var main=new Box(d.Work.X+30,d.Work.Y+30,1443,877);
+        var main=new Box(d.Work.X+1097,d.Work.Y,1463,1392);
         Native.Move(new Dictionary<Live,Box>{{w,main}});Thread.Sleep(390);
         var analysis=FocusGeometry.Target(s.Current(),d,main,w.Key,new Box[0],62,true,"qsim");
         Check(analysis.Area>=d.Work.Area*.99&&d.Work.Contains(analysis),"主位报告可以展开到接近整屏");
