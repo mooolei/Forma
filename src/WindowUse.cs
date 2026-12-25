@@ -94,7 +94,11 @@ public sealed class WindowUse {
     public static void RefreshProfile(Item i,Live w){
         // Earlier builds used a dedicated Muxboard minimum. Don't keep it when the
         // user opens another website in the same browser window.
-        if(!w.Resize||i.Size.Calibrated||!Browser(w.Exe.ToLowerInvariant()))return;
+        if(!w.Resize||i.Size.Calibrated)return;
+        if(LocalWindows.CustomFrame(w.Exe,w.Class)&&i.Size.MinW==i.Size.MaxW&&i.Size.MinH==i.Size.MaxH){
+            var wind=Profile.For(w.Exe,w.Title);wind.Auto=i.Size.Auto;i.Size=wind;
+        }
+        if(!Browser(w.Exe.ToLowerInvariant()))return;
         var plain=Profile.For(w.Exe,"");var mux=Profile.For(w.Exe,"Muxboard");
         bool Same(Profile a)=>i.Size.MinW==a.MinW&&i.Size.MinH==a.MinH&&i.Size.MaxW==a.MaxW&&i.Size.MaxH==a.MaxH&&i.Size.Wide==a.Wide;
         var legacy=mux.Copy();legacy.MaxH=980;

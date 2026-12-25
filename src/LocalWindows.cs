@@ -4,7 +4,7 @@ using System.Linq;
 namespace Forma {
 // These settings have no desktop targets or remote-window actions.
 public sealed class AssistSettings {
-    public bool Paused,PlaceNew=true,FocusNew=true;
+    public bool Paused,PlaceNew=true,FocusNew=true,Reflow=true;
 }
 public sealed class Place {
     public string Key,Exe,Class,Device,Print,Context;
@@ -19,6 +19,10 @@ internal static class LocalWindows {
         "thorium|waterfox|librewolf|360chrome|360se|quark|Folio5|Folio|wmain|WindFinancialTerminal|Xshell|XshellCore|Xftp|"+
         "WindowsTerminal|WindowsTerminalPreview|MobaXterm|MobaXterm_Personal|putty|kitty|SecureCRT|SecureFX|Tabby|FinalShell|WinSCP|"+
         "mstsc|msrdc|WezTerm-gui|Termius|RoyalTS|RemoteDesktopManager").Split('|'),StringComparer.OrdinalIgnoreCase);
+    // The Wind main form uses a custom frame without WS_THICKFRAME. Its native
+    // tracking response provides the actual minimum. Tool windows are excluded.
+    internal static bool CustomFrame(string exe,string cls)=>
+        string.Equals(exe,"wmain",StringComparison.OrdinalIgnoreCase)&&cls=="TMasterForm";
     public static bool Familiar(string exe)=>!string.IsNullOrEmpty(exe)&&standard.Contains(exe);
     public static string Name(string exe){
         switch((exe??"").ToLowerInvariant()){

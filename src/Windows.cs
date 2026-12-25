@@ -165,7 +165,7 @@ internal static partial class Native {
                 var mon=Info(MonitorFromWindow(h,2));
                 var d=screens.FirstOrDefault(x=>x.Name==mon.name)??screens.OrderByDescending(x=>x.Work.Intersect(b).Area).First();
                 bool top=(ex&8)!=0;
-                bool resize=(style&0x40000)!=0;
+                bool resize=(style&0x40000)!=0||LocalWindows.CustomFrame(exe,cls);
                 if(!resize&&(style&0xC00000)==0&&(ex&0x40000)==0)return true;
                 int visible=0;
                 if(!mini){

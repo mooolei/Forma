@@ -12,7 +12,7 @@ if ($Suite -eq 'Browser') {
 } else {
     & $build -Tests
     if ($Suite -eq 'Desktop') {
-        $cases += @('live stack', 'live purpose', 'live e2e geometry long', 'live motion long', 'ui', 'host', 'quick', 'preflight', 'split')
+        $cases += @('live stack', 'live loans', 'live purpose', 'live e2e geometry long', 'live motion long', 'ui', 'host', 'quick', 'preflight', 'split')
     }
 }
 $exe = Join-Path $directory 'Forma.Tests.exe'

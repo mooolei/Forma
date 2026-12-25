@@ -69,6 +69,8 @@ internal sealed partial class Resident : IDisposable {
     Board board;
     QuickPane quick;
     WindowWatch watcher;
+    ReflowController reflow;
+    internal ReflowController Reflow=>reflow;
     IntPtr previous;
     readonly bool testing;
     public Resident(Session session,Application app,EventWaitHandle open,bool test=false){
@@ -78,7 +80,7 @@ internal sealed partial class Resident : IDisposable {
         receiver=new HwndSource(p);receiver.AddHook(Handle);
         logo=Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location);
         menu=new Forms.ContextMenuStrip{Font=new Drawing.Font("Microsoft YaHei UI",9.5f),ShowImageMargin=false};
-        icon=new Forms.NotifyIcon{Icon=logo,Text="Forma · 随形 3.2 · 单击分屏预览",ContextMenuStrip=menu,Visible=true};
+        icon=new Forms.NotifyIcon{Icon=logo,Text="Forma · 随形 3.3 · 单击分屏预览",ContextMenuStrip=menu,Visible=true};
         menu.Opening+=(o,e)=>{e.Cancel=false;BuildMenu();};
         menu.Items.Add("Forma · 随形");
         icon.MouseClick+=(o,e)=>{if(e.Button==Forms.MouseButtons.Left)OpenQuick(true);};
@@ -92,7 +94,7 @@ internal sealed partial class Resident : IDisposable {
         topology=Layout.Topology(session.Monitors);
         if(data.Active.Screens.Count>0&&Layout.Topology(data.Active.Screens)!=topology){
             data.Monitors[Layout.Topology(data.Active.Screens)]=data.Active.Copy();
-            data.Active.Remap(session.Monitors);session.Store.Save();
+            data.Active.Remap(session.Monitors);data.Page.Loans.Clear();session.Store.Save();
             session.Message="屏幕配置已改变。核对预览后再应用，恢复菜单可找回原布局。";
         }
         if(data.Pending!=null)session.Message="有中断的布局，请从「恢复」菜单检查。";
@@ -101,6 +103,8 @@ internal sealed partial class Resident : IDisposable {
         watcher=new WindowWatch(session);
         if(!testing||session.OnlyPid>0)watcher.Start();
         MakeQuick();
+        if(!testing||session.OnlyPid>0)
+            reflow=new ReflowController(session,watcher,()=>quitting||board.Open||quick.Visible||menu.Visible);
         UpdateIcon();
         session.Controller.Connect(receiver.Handle,()=>quitting||testing||board.Open||menu.Visible||quick?.Visible==true,
             ()=>board?.FocusRefresh(),Inform);
@@ -108,7 +112,7 @@ internal sealed partial class Resident : IDisposable {
         events=(h,id,window,obj,child,tid,time)=>{
             if(quitting||window==IntPtr.Zero||child!=0||obj!=0)return;
             if(testing&&(session.OnlyPid==0||Native.PidOf(window)!=session.OnlyPid))return;
-            watcher.Hint(window,id);
+            watcher.Hint(window,id);reflow?.Hint(window,id);
             if(id==0x000A||id==0x000B){
                 try{session.Controller.Manipulated(window);}catch(Exception e){session.Store.Log("手动调整 "+e.Message);}
             }
@@ -116,9 +120,9 @@ internal sealed partial class Resident : IDisposable {
         };
         hooks.Add(Native.SetWinEventHook(0x8000,0x8003,IntPtr.Zero,events,0,0,2));
         hooks.Add(Native.SetWinEventHook(0x000A,0x000B,IntPtr.Zero,events,0,0,2));
-        hooks.Add(Native.SetWinEventHook(0x0017,0x0017,IntPtr.Zero,events,0,0,2));
+        hooks.Add(Native.SetWinEventHook(0x0016,0x0017,IntPtr.Zero,events,0,0,2));
         timer.Start();
-        session.Store.Log("启动 3.2 | 仅当前桌面 | 显示器 "+session.Monitors.Count+" | 可选窗口 "+session.Catalog.Count+" | 全局快捷键 "+registered.Count+"/4 | 智能聚焦 "+data.Focus.Enabled+" | 鼠标 "+session.Controller.MouseReady+" | 事件 "+hooks.Count(h=>h!=IntPtr.Zero)+"/3");
+        session.Store.Log("启动 3.3 | 仅当前桌面 | 显示器 "+session.Monitors.Count+" | 可选窗口 "+session.Catalog.Count+" | 全局快捷键 "+registered.Count+"/4 | 临时补位 "+data.Smart.Reflow+" | 智能聚焦 "+data.Focus.Enabled+" | 鼠标 "+session.Controller.MouseReady+" | 事件 "+hooks.Count(h=>h!=IntPtr.Zero)+"/3");
         if(!tray)OpenQuick();
         else if(data.Pending!=null||!string.IsNullOrEmpty(session.Store.Warning))Inform(session.Message);
     }
@@ -126,9 +130,10 @@ internal sealed partial class Resident : IDisposable {
         quick=new QuickPane(session,watcher,k=>Open(k),()=>board.FocusSheet(quick.Win),UpdateIcon,Inform,testing);
     }
     void UpdateIcon(){
-        icon.Text=session.Data.Smart.Paused?"Forma · 随形 3.2 · 自动功能已暂停":"Forma · 随形 3.2 · 单击预览，右键设置";
+        icon.Text=session.Data.Smart.Paused?"Forma · 随形 3.3 · 自动功能已暂停":"Forma · 随形 3.3 · 单击预览，右键设置";
     }
     void OpenQuick(bool fromTray=false){
+        if(reflow?.Moving==true){reflow.WhenSettled(()=>OpenQuick(fromTray));return;}
         if(quitting||session.Acting||board==null||board.Open&&!board.Win.IsEnabled||quick.Visible&&!quick.Win.IsEnabled)return;
         if(quick.Visible){quick.Hide();return;}
         var current=Native.GetForegroundWindow();
@@ -154,11 +159,12 @@ internal sealed partial class Resident : IDisposable {
         if(board.Open&&board.Dirty)drafts[old]=board.Draft.Copy();
         quick.Shutdown();board.Shutdown();
         board=new Board(session,Bind,Inform);
-        previous=IntPtr.Zero;watcher.Reset(true);MakeQuick();UpdateIcon();
+        previous=IntPtr.Zero;watcher.Reset(true);MakeQuick();reflow?.Reset();UpdateIcon();
         session.Message="已切到此桌面的独立布局。其他桌面未调整。";
         return true;
     }
     void Open(string key=null){
+        if(reflow?.Moving==true){reflow.WhenSettled(()=>Open(key));return;}
         if(quitting||board==null)return;
         quick?.Hide();SyncDesk();
         if(!board.Open)session.Controller.PanelOpened();
@@ -192,6 +198,10 @@ internal sealed partial class Resident : IDisposable {
         return IntPtr.Zero;
     }
     void Execute(int id){
+        if(reflow?.Moving==true){
+            var foreground=Native.GetForegroundWindow();
+            reflow.WhenSettled(()=>{if(id==820||foreground==Native.GetForegroundWindow())Execute(id);});return;
+        }
         if(session.Acting||quitting)return;
         if(board.Open&&!board.Win.IsEnabled||quick.Visible&&!quick.Win.IsEnabled)return;
         if(id==820){
@@ -291,17 +301,20 @@ internal sealed partial class Resident : IDisposable {
                 data.Monitors[topology]=data.Active.Copy();topology=config;
                 while(data.Monitors.Count>10)data.Monitors.Remove(data.Monitors.Keys.First());
                 session.Controller.SpaceChanged();
-                session.Scan();data.Active.Remap(screens);session.Controller.ResumePage();session.Store.Save();
+                session.Scan();data.Active.Remap(screens);data.Page.Loans.Clear();reflow?.Reset();session.Controller.ResumePage();session.Store.Save();
                 board.ConfigurationChanged();
                 Inform("屏幕配置已变化。可在恢复菜单预览这组屏幕上次使用的布局。");
             }
         }
         if(testing&&session.OnlyPid==0||session.Controller.Settling)return;
-        if(!board.Open&&!quick.Visible&&!menu.Visible)watcher.Tick();
+        if(!board.Open&&!quick.Visible&&!menu.Visible){
+            reflow?.Pulse();watcher.Tick();
+        }
         if(board.Open||quick.Visible||session.Data.Smart.Paused||session.Data.Pending!=null||session.Data.Zooms.Count>0||menu.Visible)return;
         if(!eventsChanged&&now-autoLast<TimeSpan.FromSeconds(12)||now<debounce||now-autoLast<TimeSpan.FromSeconds(2))return;
         autoLast=now;eventsChanged=false;
-        if(!session.Data.AutoFill&&!session.Data.Profiles.Values.Any(p=>p.Auto))return;
+        if(session.Data.Smart.Reflow&&session.Data.Page.Loans.Count>0)return;
+        if((!session.Data.AutoFill||session.Data.Smart.Reflow)&&!session.Data.Profiles.Values.Any(p=>p.Auto))return;
         if(!Native.IdleForLayout()){eventsChanged=true;return;}
         session.Scan();
         if(!session.CorrectSpace){SyncDesk();return;}
@@ -317,7 +330,7 @@ internal sealed partial class Resident : IDisposable {
             if(session.TryReturn(draft,l))changed.Add(l.Key);
             else session.Store.Log(l.Exe+" 暂无可用空位。");
         }
-        if(closed&&data1.AutoFill){
+        if(closed&&data1.AutoFill&&!data1.Smart.Reflow){
             foreach(var i in draft.Items.Where(i=>i.Waiting&&data1.Active.Find(i.Key)?.Waiting==true).OrderByDescending(i=>i.Weight)){
                 if(Packing.FitSingle(draft,i,draft.Screen(i.Device)))changed.Add(i.Key);
             }
@@ -338,10 +351,10 @@ internal sealed partial class Resident : IDisposable {
             }
         }
         if(temporaryTopmost.Count>0)session.Store.Save();
-        quitting=true;timer.Stop();quick?.Shutdown();board?.Shutdown();icon.Visible=false;app.Shutdown();
+        quitting=true;timer.Stop();reflow?.Dispose();quick?.Shutdown();board?.Shutdown();icon.Visible=false;app.Shutdown();
     }
     public void Dispose(){
-        timer.Stop();quitting=true;watcher?.Dispose();session.Controller.Dispose();
+        timer.Stop();quitting=true;reflow?.Dispose();watcher?.Dispose();session.Controller.Dispose();
         foreach(var id in registered)Native.UnregisterHotKey(receiver.Handle,id);
         foreach(var h in hooks)if(h!=IntPtr.Zero)Native.UnhookWinEvent(h);
         receiver.Dispose();icon.Visible=false;icon.Dispose();menu.Dispose();logo.Dispose();

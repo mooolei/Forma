@@ -172,6 +172,17 @@ public sealed class Session {
         }
         return failed;
     }
+    // Temporary edge loans do not replace the user's layout, train size memory
+    // or consume an undo slot. Keep a recovery snapshot only while frames are moving.
+    internal void BeginLoan(IEnumerable<Live> affected){
+        if(Acting||Data.Pending!=null)throw new InvalidOperationException("布局正在调整。");
+        var prior=Before(affected,"临时补位前");
+        Acting=true;Data.Pending=prior;
+        try{Store.Save();}catch{Acting=false;Data.Pending=null;throw;}
+    }
+    internal void EndLoan(){
+        Data.Pending=null;Acting=false;Store.Save();
+    }
     public string Apply(Layout draft,bool consent=false,bool raise=true,string note="应用布局",ISet<string> only=null,ISet<string> skipped=null,bool quick=false){
         if(Acting)return "正在处理上次操作。";
         if(Data.Zooms.Count!=0)return "请先收回临时放大的窗口，再应用布局。";

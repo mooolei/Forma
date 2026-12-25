@@ -18,7 +18,7 @@ internal static partial class Tests {
             if(args.Length>0&&args[0]=="fixtures"){Fixtures(args);return 0;}
             File.WriteAllText(Report,"Forma · 随形 · "+DateTime.Now.ToString("s")+Environment.NewLine);
             if(args.Contains("unit")){
-                EdgeChecks();BalanceChecks();Geometry(new[]{"geometry","long"});
+                ReflowChecks();EdgeChecks();BalanceChecks();Geometry(new[]{"geometry","long"});
                 Log("完成");return 0;
             }
             var displays=Native.Displays();var list=Native.List(displays);
@@ -30,7 +30,8 @@ internal static partial class Tests {
                 using(var probe=new Form{ShowInTaskbar=false,Text="Forma.Probe"})Log("virtual desktops "+keys.Count+" foreground "+keys.IndexOf(Desktops.Of(Native.GetForegroundWindow()))+" empty "+keys.IndexOf("")+" probe "+keys.IndexOf(Desktops.Of(probe.Handle))+" here "+Desktops.Here(probe.Handle));
                 foreach(var l in list.Where(x=>!x.Minimized))Log(l.Exe+" | "+l.Class+" | "+l.Rect+" | "+l.Rect.X+","+l.Rect.Y+(l.Front?" front":"")+" #"+keys.IndexOf(Desktops.Of(l.Handle)));
             }
-            if(args.Contains("edge"))EdgeChecks();
+            if(args.Contains("reflow"))ReflowChecks();
+            else if(args.Contains("edge"))EdgeChecks();
             else if(args.Contains("balance"))BalanceChecks();
             else if(args.Contains("quick"))TestQuick();
             else if(args.Contains("split"))SplitChecks(args);
@@ -43,9 +44,11 @@ internal static partial class Tests {
     static partial void RunTests(string[] args);
     class Specimen : Form {
         public bool Lag;
+        public Action Reopen;
         bool armed;
         Rectangle prior;
         protected override void WndProc(ref Message m){
+            if(m.Msg==0x83AB&&Reopen!=null){BeginInvoke(Reopen);return;}
             if(m.Msg==0x83AA){
                 prior=Bounds;armed=true;
                 using(var signal=EventWaitHandle.OpenExisting(@"Local\Forma.Arm."+Process.GetCurrentProcess().Id))signal.Set();
@@ -79,6 +82,18 @@ internal static partial class Tests {
             var f=new Specimen{Text="Forma 样窗 "+(i+1),StartPosition=FormStartPosition.Manual,Opacity=.01,ShowInTaskbar=false,FormBorderStyle=FormBorderStyle.Sizable};
             f.Bounds=new Rectangle(screen.Work.X+35+20*i,screen.Work.Y+80+35*i,600,385);
             if(i==11)f.MinimumSize=new Size(805,485);
+            int index=i;
+            f.Reopen=()=>{
+                var text=f.Text;var origin=f.Bounds;f.Close();
+                var pause=new System.Windows.Forms.Timer{Interval=1150};
+                pause.Tick+=(o,e)=>{
+                    pause.Stop();pause.Dispose();
+                    var replacement=new Specimen{Text=text,StartPosition=FormStartPosition.Manual,Opacity=.01,ShowInTaskbar=false,
+                        FormBorderStyle=FormBorderStyle.Sizable,Bounds=new Rectangle(origin.X+90,origin.Y+10,985,480)};
+                    forms[index]=replacement;replacement.Show();
+                };
+                pause.Start();
+            };
             forms.Add(f);f.Show();
             f.Lag=i==8&&args.Contains("motion");
 #if WEB_TEST

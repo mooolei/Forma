@@ -44,6 +44,13 @@ internal sealed class WindowWatch:IDisposable {
         var w=s.Catalog.FirstOrDefault(x=>x.Handle==h);
         if(w!=null)fit.Remove(w.Key);
     }
+    internal void IgnoreAutomatic(IEnumerable<Live> moved){
+        sampled=IntPtr.Zero;this.moved=false;
+        foreach(var w in moved){
+            fit.Remove(w.Key);remember.Remove(w.Handle);gestures.Remove(w.Handle);
+            seen.Add(w.Key);
+        }
+    }
     public bool Touched(IntPtr h)=>touched.TryGetValue(h,out long until)&&watch.ElapsedMilliseconds<=until;
     public void Hint(IntPtr h,uint id){
         if(!started||pref.Paused)return;
@@ -85,6 +92,7 @@ internal sealed class WindowWatch:IDisposable {
             if(s.OnlyPid==0)ObserveSnap(now);
             if(remember.Count>0&&remember.Any(p=>p.Value<=now))SaveManual(now);
             if(fit.Count==0||s.Data.Zooms.Count!=0)return;
+            if(pref.Reflow&&s.Data.Page.Loans.Count!=0)return;
             if(s.OnlyPid==0&&(!Native.InputFree()||Native.IdleMilliseconds()<850))return;
             string key=fit.FirstOrDefault(p=>now-p.Value>=850).Key;
             if(key==null)return;

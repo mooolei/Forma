@@ -90,6 +90,7 @@ internal sealed partial class QuickPane {
     void Settings(){
         Page(1);Describe("设置","修改后自动保存");
         SwitchRow("auto","启用自动功能",!pref.Paused,b=>pref.Paused=!b);
+        SwitchRow("reflow","关闭或最小化时补位，恢复时让位",pref.Reflow,b=>pref.Reflow=b);
         SwitchRow("memory","记住手调尺寸和空闲位置",pref.PlaceNew,b=>pref.PlaceNew=b);
         SwitchRow("enlarge","操作小窗或查看 QSim 时放大",s.Data.Focus.Enabled,b=>s.Data.Focus.Enabled=b);
         SwitchRow("other","未加入布局的常用小窗也可放大",pref.FocusNew,b=>pref.FocusNew=b);

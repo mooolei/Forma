@@ -353,6 +353,9 @@ internal sealed class FocusController : IDisposable {
         }
         refresh?.Invoke();
     }
+    internal void ResetAfterReflow(){
+        Policy.Reset();requested=null;seenKey=clickKey=seenUse=null;input?.Reset();
+    }
     public void PanelOpened(){
         requested=null;input?.Reset();
         foreach(var z in data.Zooms.Where(q=>q.Automatic&&!q.Hold).ToList())Restore(z,true);

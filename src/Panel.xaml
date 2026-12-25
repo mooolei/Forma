@@ -1,5 +1,5 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="Forma · 随形  ·  3.2" Width="1310" Height="856" MinWidth="1100" MinHeight="715" Background="#F4F7FB" FontFamily="Microsoft YaHei UI, Segoe UI" Foreground="#182C45" FontSize="13"
+ Title="Forma · 随形  ·  3.3" Width="1310" Height="856" MinWidth="1100" MinHeight="715" Background="#F4F7FB" FontFamily="Microsoft YaHei UI, Segoe UI" Foreground="#182C45" FontSize="13"
  WindowStartupLocation="CenterScreen" ShowInTaskbar="True" UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Display">
  <Window.Resources>
    <SolidColorBrush x:Key="Muted" Color="#62738A"/>

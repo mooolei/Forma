@@ -138,7 +138,7 @@ internal sealed partial class Board {
     public void OpenPanel(string key=null){
         if(!Open){
             session.Scan();icons.Clear();
-            Win.Title="Forma · 随形  ·  "+(session.Data.Page.Name.Length>0?session.Data.Page.Name:"当前虚拟桌面")+"   |   3.2";
+            Win.Title="Forma · 随形  ·  "+(session.Data.Page.Name.Length>0?session.Data.Page.Name:"当前虚拟桌面")+"   |   3.3";
             var l=session.Current();
             if(l.Items.Count==0&&l.Blanks.Count==0&&session.Data.Active.Items.Count==0&&session.Data.Original==null){
                 l=session.Start(false);

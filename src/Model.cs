@@ -11,8 +11,8 @@ using System.Reflection;
 [assembly: AssemblyTitle("Forma · 随形")]
 [assembly: AssemblyProduct("Forma · 随形")]
 [assembly: AssemblyDescription("Forma · 随形  |  Windows 多屏窗口管理")]
-[assembly: AssemblyFileVersion("3.2.0.0")]
-[assembly: AssemblyVersion("3.2.0.0")]
+[assembly: AssemblyFileVersion("3.3.0.0")]
+[assembly: AssemblyVersion("3.3.0.0")]
 
 namespace Forma {
 public struct Box : IEquatable<Box> {
@@ -67,6 +67,7 @@ public class Profile {
     public static Profile For(string exe,string title){
         string e=(exe??"").ToLowerInvariant(),t=title??"";
         if(WindowUse.Browser(e)&&t.IndexOf("Muxboard",StringComparison.OrdinalIgnoreCase)>=0)return new Profile{MinW=1160,MinH=440,MaxW=1420,MaxH=456,Weight=1,Wide=true};
+        if(e=="wmain")return new Profile{MinW=960,MinH=600,MaxW=1580,MaxH=970};
         if(e=="code"||e=="cursor"||e=="windsurf")return new Profile{MinW=880,MinH=420,MaxW=1580,MaxH=930};
         if(e.Contains("codex")||e=="chatgpt"||t=="Codex")return new Profile{MinW=1080,MinH=720,MaxW=1370,MaxH=1450};
         if(e.Contains("folio"))return new Profile{MinW=960,MinH=400,MaxW=1360,MaxH=1200};
@@ -180,6 +181,7 @@ public sealed class DesktopPage {
     public List<ZoomState> Zooms=new List<ZoomState>();
     public Dictionary<string,Profile> Profiles=new Dictionary<string,Profile>();
     public bool AutoFill;
+    public List<ReturnSlot> Loans=new List<ReturnSlot>();
     public List<string> SkipFocus=new List<string>();
     public List<string> SkipWindows=new List<string>();
     public List<Place> Places=new List<Place>();
@@ -199,7 +201,7 @@ public sealed class Data {
         if(!Workspaces.TryGetValue(id,out var page))Workspaces[id]=page=new DesktopPage();
         Space=id;Page=page;return true;
     }
-    [ScriptIgnore] public Layout Active {get=>Page.Active;set=>Page.Active=value;}
+    [ScriptIgnore] public Layout Active {get=>Page.Active;set{Page.Active=value;Page.Loans.Clear();}}
     [ScriptIgnore] public Snapshot Original {get=>Page.Original;set=>Page.Original=value;}
     [ScriptIgnore] public Snapshot Pending {get=>Page.Pending;set=>Page.Pending=value;}
     [ScriptIgnore] public bool AutoFill {get=>Page.AutoFill;set=>Page.AutoFill=value;}
@@ -234,6 +236,7 @@ public sealed class Store {
                     if(page.SkipFocus==null)page.SkipFocus=new List<string>();
                     if(page.SkipWindows==null)page.SkipWindows=new List<string>();
                     if(page.Places==null)page.Places=new List<Place>();
+                    if(page.Loans==null)page.Loans=new List<ReturnSlot>();
                     if(page.Sizes==null)page.Sizes=new List<SizePreference>();
                 }
                 if(result.Workspaces.Count==1)result.Use(result.Workspaces.Keys.First());
@@ -250,7 +253,7 @@ public sealed class Store {
                     }
                     result.LayoutRevision=Data.EdgeLayoutRevision;
                 }
-                NeedsUpgrade=legacy||raw.Contains("\"RouteNew\"");
+                NeedsUpgrade=legacy||raw.Contains("\"RouteNew\"")||!raw.Contains("\"Reflow\":");
                 Current=result;break;
             }catch{Warning="配置损坏，已尝试加载备份。";}
         }

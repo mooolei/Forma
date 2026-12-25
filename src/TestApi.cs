@@ -31,6 +31,7 @@ internal static partial class Tests {
             if(args.Contains("ui")){OtherTests(args,local);return;}
             if(args.Contains("motion")){MotionChecks(local,live,saved,args);return;}
             if(args.Contains("purpose")){PurposeChecks(local,live,saved);return;}
+            if(args.Contains("loans")){LoanChecks(local,live);return;}
             if(args.Contains("stack")){StackChecks(local,live,saved);return;}
             var l=local.Current();
             for(int k=0;k<7;k++){

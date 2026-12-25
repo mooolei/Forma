@@ -99,6 +99,22 @@ internal static partial class Tests {
             Log("分析页 "+r+"，"+result.Summary+"，网页可见尺寸变化 "+frames+" 次");
             Check(result.Reached&&frames>=3&&result.Actual.Diff(r)<=2,"大型网页在展开与收回过程中连续重排");
         }
+        var upper=new Box(d.Work.X+1086,d.Work.Y,1474,800);
+        var expanded=new Box(upper.X,upper.Y,upper.W,d.Work.H);
+        Native.Move(new Dictionary<Live,Box>{{w,upper}});Thread.Sleep(340);
+        foreach(var target in new[]{expanded,upper}){
+            int startLine=File.ReadAllLines(report).Length;
+            s.Scan();var current=s.Get(w.Key);
+            ReflowMotion finished=null;
+            var flow=new ReflowMotion(new Dictionary<Live,Box>{{current,target}},295,m=>finished=m);
+            try{
+                flow.Start(false,true);Pump(1600,()=>finished!=null);Thread.Sleep(390);
+                int frames=File.ReadAllLines(report).Skip(startLine).Where(x=>x.StartsWith("series ")).Sum(x=>x.Split(' ').Length-1);
+                Log("相邻窗口变化 "+target+"，"+flow.Summary+"，浏览器视口变化 "+frames+" 次");
+                Check(finished!=null&&!flow.Failed&&!flow.Interrupted&&Native.Read(h).Equals(target)&&frames>=4,
+                    "原生网页补位或还位有连续中间帧，最终尺寸无误差");
+            }finally{flow.Stop();}
+        }
         Check(Native.Restore(w,saved),"独立网页样窗恢复测试前尺寸");
     }
 }

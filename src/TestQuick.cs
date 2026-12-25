@@ -47,7 +47,47 @@ internal static partial class Tests {
             }
             Check(p.Error==null&&p.Visible==p.Keys.Count&&Packing.Check(p.Result)==null,"只读预览全员平铺，无重叠和越界 "+p.Error);
         }
+        if(args.Contains("simulate")){
+            ProbeReturns(s,s.Current(),s.Data.Active,"当前分屏");
+            if(p.Result!=null&&p.Error==null)ProbeReturns(s,p.Result,p.Result,"快捷预览");
+        }
         Check(s.CorrectSpace,"全程只读，不应用用户的真实窗口");
+    }
+    // Use zero-handle copies. Only query real minimum/maximum sizes, never move or
+    // minimize a user's application as part of a desktop diagnostic.
+    static void ProbeReturns(Session s,Layout measured,Layout basis,string name){
+        var items=measured.Items.Where(i=>!i.Waiting&&s.Get(i.Key)!=null&&!s.Get(i.Key).Minimized).ToList();
+        int done=0,skipped=0,affected=0,drift=0;
+        foreach(var away in items){
+            var d=measured.Screen(away.Device);
+            var live=items.ToDictionary(i=>i.Key,i=>new Live{Key=i.Key,Title=i.Title,Exe=i.Exe,Class=i.Class,
+                Device=i.Device,Rect=i.Rect,Resize=i.Resizable,Fingerprint=i.Fingerprint});
+            var slots=items.Select(i=>ReturnSlot.Capture(i,live[i.Key],i.Rect)).ToList();
+            var vacant=live[away.Key];
+            ReflowPlan Step(IEnumerable<ReturnSlot> state,bool down){
+                vacant.Minimized=down;
+                var plan=ReflowPlan.Build(basis,d,state,live,new Dictionary<string,Live>(),(w,i,screen)=>{
+                    var actual=s.Get(w.Key);WindowUse.Describe(s,i,actual);Native.Measure(actual,i,screen);
+                });
+                if(plan.Deferred)return plan;
+                foreach(var update in plan.Targets){
+                    if(update.Key.Device!=d.Id||update.Key.H!=0||update.Key.Minimized)throw new Exception("跨屏或目标选择错误");
+                    update.Key.Rect=update.Value;
+                }
+                if(OverlapCount(live.Values.Where(w=>!w.Minimized&&w.Device==d.Id).Select(w=>w.Rect))!=0)
+                    throw new Exception("模拟补位重叠");
+                return plan;
+            }
+            var downPlan=Step(slots,true);
+            var upPlan=downPlan.Deferred?null:Step(downPlan.Next,false);
+            if(upPlan==null||upPlan.Deferred){skipped++;Log(name+" · "+away.Exe+" 因已有约束暂缓");continue;}
+            int shift=items.Max(i=>live[i.Key].Rect.Diff(i.Rect));
+            drift=Math.Max(drift,shift);done++;affected=Math.Max(affected,downPlan.Targets.Count);
+            Log(name+" · "+away.Exe+" → "+string.Join("、",downPlan.Targets.Select(p=>p.Key.Exe+" "+p.Value))+
+                "，归还后最大边界差 "+shift+" px");
+        }
+        int tolerance=measured.Screens.Max(d=>Math.Max(4,d.Px(8)));
+        Check(drift<=tolerance&&done+skipped==items.Count,name+"逐窗模拟完成 "+done+"，暂缓 "+skipped+"，最多调整 "+affected+" 扇，最大边界差 "+drift+" px");
     }
 }
 internal sealed partial class QuickPane {
@@ -97,6 +137,8 @@ internal sealed partial class QuickPane {
         ClickTest(UI<Button>("Options"));Snap("简洁设置");
         bool paused=pref.Paused;
         PressTest("auto");check(pref.Paused!=paused,"暂停与恢复");PressTest("auto");
+        bool follow=pref.Reflow;
+        PressTest("reflow");check(pref.Reflow!=follow,"关闭或最小化时的自动补位开关");PressTest("reflow");
         bool remember=pref.PlaceNew;
         PressTest("memory");check(pref.PlaceNew!=remember,"位置记忆开关");PressTest("memory");
         bool enabled=s.Data.Focus.Enabled;

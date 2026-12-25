@@ -209,7 +209,10 @@ internal sealed partial class Board {
         var reset=dlg.Small("恢复默认快捷键");reset.HorizontalAlignment=HorizontalAlignment.Left;reset.Margin=new Thickness(0,10,0,0);
         reset.Click+=(o,e)=>{keys=new Data().Hotkeys;for(int k=0;k<keys.Length;k++)editor[k].Text=keys[k];};dlg.Body.Children.Add(reset);
         var gap=dlg.Field("窗口间距（0 至 80）",Draft.Gap.ToString());var margin=dlg.Field("外边距（0 至 120）",Draft.Margin.ToString());
-        var fill=dlg.Check("关闭窗口时自动用空位补回待切换窗口",session.Data.AutoFill);
+        var follow=dlg.Check("窗口最小化或关闭时相邻窗口补位，回来时还原",session.Data.Smart.Reflow);
+        var fill=dlg.Check("关闭自动补位后，允许用待切换窗口填补关闭的空位",session.Data.AutoFill);
+        fill.IsEnabled=follow.IsChecked!=true;
+        follow.Checked+=(o,e)=>fill.IsEnabled=false;follow.Unchecked+=(o,e)=>fill.IsEnabled=true;
         dlg.Line("快捷键、补位立即保存。间距影响当前预览，应用布局后保存。放大的方式和速度可在「智能聚焦」调整。");
         int g=0,m1=0;
         if(!dlg.Show("保存设置",()=>{
@@ -219,16 +222,17 @@ internal sealed partial class Board {
             return null;
         }))return;
         session.Data.Page.Name=spaceName.Text.Trim();
-        Win.Title="Forma · 随形  ·  "+(session.Data.Page.Name.Length>0?session.Data.Page.Name:"当前虚拟桌面")+"   |   3.2";
-        session.Data.Hotkeys=keys;session.Data.AutoFill=fill.IsChecked==true;session.Store.Save();keysChanged();
+        Win.Title="Forma · 随形  ·  "+(session.Data.Page.Name.Length>0?session.Data.Page.Name:"当前虚拟桌面")+"   |   3.3";
+        session.Data.Hotkeys=keys;session.Data.Smart.Reflow=follow.IsChecked==true;session.Data.AutoFill=fill.IsChecked==true;session.Store.Save();keysChanged();
         if(g!=Draft.Gap||m1!=Draft.Margin)Change(()=>{Draft.Gap=g;Draft.Margin=m1;return Packing.ArrangeAll(Draft);},"已预览新间距。");
         else{Hint("设置已保存。");RenderStatus();}
     }
     void Instructions(){
-        var d=new Sheet(Win,"Forma · 随形 3.2",540);
+        var d=new Sheet(Win,"Forma · 随形 3.3",540);
         d.Line("按 Ctrl + Alt + Space 打开快捷面板，点预览中的窗口选择主力，按 Enter 分屏。窗口保持在当前 Windows 桌面。");
         d.Line("快捷面板右键窗口可选择用途、记住当前大小，或恢复自动识别。手调边框后会优先沿用新尺寸。");
         d.Line("QSim 网页优先主位，点击后平滑展开到工作区。Muxboard 只保留顶部卡片。编辑器多留高度，终端优先保留行宽。");
+        d.Line("最小化或关闭已分屏的窗口，相邻窗口会临时补位。恢复或重新打开时，能唯一识别的窗口会回到原来的位置。快捷面板的设置里可单独关闭。");
         d.Line("以下是精细布局的操作。");
         d.Line("1　左侧选择参与窗口。鼠标停留半秒看实时缩略图。点「开发双屏」按编辑器、对话、监控和笔记试排。");
         d.Line("2　点选预览，按 1 / 2 / 3 / 4 设置后台、参考、常用、主力。主位交换只移动两个兼容窗口。");
