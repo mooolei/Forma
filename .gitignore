@@ -1,0 +1,21 @@
+# Build and test outputs
+*.exe
+*.pdb
+*.dll
+*.log
+*.lnk
+*.bak
+*.tmp
+/验证/
+/测试环境/
+/bin/
+/obj/
+/artifacts/
+/本机验收/
+**/BrowserProfile/
+**/布局.json*
+.vs/
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
